@@ -1,0 +1,8 @@
+version=4
+# NOTIFICATION ONLY - "uscan --report" tells you a new version exists. It
+# cannot fetch for you: upstream publishes bare ELF binaries rather than an
+# archive, and uscan has nothing to repack. debian/orig-source.sh does the
+# fetching, the verifying and the tarball.
+opts="mode=git,pgpmode=none" \
+  https://github.com/atanunq/viu.git \
+  refs/tags/v([\d.]+) debian

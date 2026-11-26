@@ -1,0 +1,41 @@
+Source: viu
+Section: graphics
+Priority: optional
+Maintainer: Robert August Vincent II <pillarsdotnet@gmail.com>
+Build-Depends:
+ debhelper-compat (= 13),
+ help2man,
+Standards-Version: 4.7.0
+Homepage: https://github.com/atanunq/viu
+Rules-Requires-Root: no
+Vcs-Git: ssh://forgejo@forgejo.bobbalisa.org:65432/pillarsdotnet/viu-debian.git
+Vcs-Browser: https://forgejo.bobbalisa.org/pillarsdotnet/viu-debian
+
+Package: viu
+Architecture: amd64 arm64
+Multi-Arch: foreign
+# ${misc:Depends} alone. The binary is statically linked, so it has no library
+# dependencies to declare, and naming one to fill the field would be false.
+# dpkg omits the field when the substitution is empty, which is correct and is
+# NOT the same as emitting an empty "Depends:" - that crashes
+# apt-xapian-index's relations plugin and aborts the index rebuild for the
+# whole system (Debian #1155492, Launchpad #2177236). Adding ${shlibs:Depends}
+# would cause exactly that, since dh_shlibdeps is disabled below.
+Depends:
+ ${misc:Depends},
+Description: view images directly in the terminal
+ viu prints images to a terminal, scaled to fit, so that looking at a picture
+ over ssh or from a file manager's preview hook does not need a graphical
+ session.
+ .
+ It renders through Unicode half blocks on an ordinary terminal, and uses the
+ native image protocols of iTerm2 and Kitty where those are available, which
+ give full resolution rather than one character per two pixels. It can play
+ animated GIFs, walk directories recursively, read an image from standard
+ input, and place output at an absolute or cursor-relative offset, which is
+ what makes it useful from inside other programs.
+ .
+ This package repackages the upstream release binary, which is built against
+ musl and statically linked. Unlike a bare binary drop it also ships a manual
+ page, generated at build time from the binary's own --help output so that it
+ cannot drift from the version installed.

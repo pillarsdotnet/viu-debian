@@ -1,0 +1,14 @@
+# Upstream payload, fetched and verified by debian/orig-source.sh rather than
+# committed. A prebuilt binary in git would make this repository the source of
+# truth for something upstream publishes.
+/viu-x86_64
+/viu-aarch64
+
+# debhelper build products
+/debian/.debhelper/
+/debian/debhelper-build-stamp
+/debian/files
+/debian/staged/
+/debian/viu/
+/debian/*.substvars
+/debian/*.debhelper.log

@@ -1,0 +1,9 @@
+# The binary is statically linked against musl ON PURPOSE: it is what upstream
+# publishes, and it is the reason this package has no library dependencies to
+# declare. Building it dynamically would mean building it from source, which
+# for a Rust program means vendoring its whole crate graph.
+viu: statically-linked-binary [usr/bin/viu]
+
+# This package is not going to Debian, so there is no ITP bug for its first
+# upload to close. It is built for one estate's own Forgejo package registry.
+viu: initial-upload-closes-no-bugs

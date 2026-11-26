@@ -1,0 +1,7 @@
+viu (1.6.1-1) unstable; urgency=medium
+
+  * Independent packaging of the upstream musl release binary.
+  * Record and verify the binary's sha256; upstream publishes none.
+  * Ship a manual page generated from the binary's own --help output.
+
+ -- Robert August Vincent II <pillarsdotnet@gmail.com>  Thu, 26 Nov 2026 19:05:00 -0500

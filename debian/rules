@@ -1,0 +1,85 @@
+#!/usr/bin/make -f
+#
+# A binary repack. viu is Rust, and building from source would mean vendoring
+# its whole crate graph; upstream publishes a statically linked musl binary per
+# target, so this packages that.
+#
+# UPSTREAM PUBLISHES NO CHECKSUMS, which is the one real difference from the
+# zellij package in this estate and it is worth being precise about. There is
+# no upstream .sha256sum file and no signature, so debian/upstream/checksums
+# holds sums OBSERVED when the release was first fetched, not an upstream
+# attestation. That still earns its place - it pins exactly what was packaged,
+# so a silently retagged release or a corrupted download fails the build
+# instead of shipping - but it cannot prove the bytes are the ones upstream
+# meant to publish, and nothing in this package can. Verifying it on first
+# fetch is the whole of the trust decision.
+#
+# NOTHING IS DOWNLOADED AT BUILD TIME. debian/orig-source.sh fetches and
+# verifies the binaries and assembles the orig tarball, once, beforehand. A
+# rules file that fetches from the network cannot build in an isolated chroot
+# and gives the build nothing to verify against.
+
+include /usr/share/dpkg/architecture.mk
+include /usr/share/dpkg/pkg-info.mk
+
+# Upstream names its assets by LLVM target triple, not by Debian architecture.
+UPSTREAM_BINARY_amd64 = viu-x86_64
+UPSTREAM_BINARY_arm64 = viu-aarch64
+UPSTREAM_BINARY = $(UPSTREAM_BINARY_$(DEB_HOST_ARCH))
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	# Fail clearly on an architecture this packaging has no upstream binary
+	# for, rather than installing nothing and producing an empty package.
+	test -n "$(UPSTREAM_BINARY)" || \
+	    { echo "no upstream binary known for $(DEB_HOST_ARCH)" >&2; exit 1; }
+	# Verify before the binary is run or installed. See the note above on
+	# what this does and does not prove.
+	grep " $(UPSTREAM_BINARY)$$" debian/upstream/checksums | sha256sum --check --strict -
+	# STAGED UNDER ITS REAL NAME, which matters more than it looks. Both the
+	# binary's own usage line and help2man's .TH header come from the path
+	# they are given, so staging this as anything else puts that name in the
+	# manual page - "VIU.BIN(1)" in the header, where sed on the lowercase
+	# spelling does not reach it. Staging it as "viu" means there is nothing
+	# to correct afterwards.
+	mkdir -p debian/staged
+	install -m 0755 "$(UPSTREAM_BINARY)" debian/staged/viu
+	# THE MANUAL PAGE IS GENERATED FROM THE BINARY, not written by hand, so
+	# it cannot describe options the shipped version does not have. The cost
+	# is that this step runs the binary, so it works on a native build and
+	# would need an emulator to cross-build - acceptable here, where every
+	# host is amd64 and the arm64 binary is packaged on arm64 or not at all.
+	help2man --no-info --section=1 \
+	    --name="view images directly in the terminal" \
+	    --version-string="$(DEB_VERSION_UPSTREAM)" \
+	    ./debian/staged/viu > debian/staged/viu.1
+
+override_dh_auto_install:
+	install -D -m 0755 debian/staged/viu debian/viu/usr/bin/viu
+	install -D -m 0644 debian/staged/viu.1 debian/viu/usr/share/man/man1/viu.1
+
+override_dh_auto_test:
+	# Prove the packaged binary actually runs on this architecture, which a
+	# checksum does not tell you. Skipped when the build is not native,
+	# since then it cannot be executed.
+	if [ "$(DEB_BUILD_ARCH)" = "$(DEB_HOST_ARCH)" ]; then \
+	    ./debian/staged/viu --version; \
+	fi
+
+override_dh_auto_clean:
+	rm -rf debian/staged
+
+# Statically linked: nothing dynamic to scan, and leaving this enabled would
+# leave ${shlibs:Depends} unresolved and emit an empty Depends field.
+override_dh_shlibdeps:
+
+# dh_strip IS LEFT ENABLED, unlike the zellij package in this estate, because
+# the two upstreams differ and it was worth measuring rather than assuming:
+# zellij's published binary is already stripped, viu's is "not stripped".
+# Stripping it takes 4,627,056 bytes to 3,887,936 - 739,120 bytes, 16% - and
+# the result still runs. The only thing given up is symbol names in a Rust
+# panic backtrace, which is a poor trade against that on every host.
