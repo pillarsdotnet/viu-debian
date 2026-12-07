@@ -1,29 +1,29 @@
 # viu-debian
 
-Independent Debian packaging for [viu](https://github.com/atanunq/viu), a
+Independent Debian packaging for [`viu`](https://github.com/atanunq/viu), a
 terminal image viewer.
 
-It repackages the statically linked musl binary upstream publishes, which avoids
-vendoring the whole Rust crate graph, and it:
+It repackages the statically linked `musl` binary upstream publishes, which avoids
+bundling the whole Rust crate graph, and it:
 
-* ships a **manual page generated from the binary's own `--help`**, so it cannot
+- ships a **manual page generated from the binary's own `--help`**, so it cannot
   describe options the installed version does not have — upstream ships no man
   page, and a hand-written one would drift;
-* **strips the binary**, which upstream does not: 4,627,056 → 3,887,936 bytes;
-* **downloads nothing during the build** — `debian/orig-source.sh` fetches and
-  verifies beforehand, so the build works in an isolated chroot;
-* declares **no library dependencies**, correctly, because there are none.
+- **strips the binary**, which upstream does not: 4,627,056 → 3,887,936 bytes;
+- **downloads nothing during the build** — `debian/orig-source.sh` fetches and
+  verifies beforehand, so the build works in an isolated `chroot`;
+- declares **no library dependencies**, correctly, because there are none.
 
 No patches are applied; upstream needs none for this purpose.
 
 ## On the checksums, which are weaker here than they look
 
 **Upstream publishes no checksums and no signatures** — no `.sha256sum` asset,
-nothing to verify against. So `debian/upstream/checksums` holds sums *observed
-when the release was first fetched*, which is not an upstream attestation.
+nothing to verify against. So `debian/upstream/checksums` holds sums _observed
+when the release was first fetched_, which is not an upstream attestation.
 
-That still earns its place: it pins exactly what was packaged, so a silently
-retagged release or a corrupted download fails the build rather than shipping.
+That still earns its place: it pins exactly what was packaged, so a release
+silently tagged again or a corrupted download fails the build rather than shipping.
 It cannot tell you the bytes were the ones upstream meant to publish. The
 first fetch is the whole of the trust decision.
 
