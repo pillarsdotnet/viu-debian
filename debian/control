@@ -5,6 +5,25 @@ Maintainer: Robert August Vincent II <pillarsdotnet@gmail.com>
 Build-Depends:
  debhelper-compat (= 13),
  help2man,
+# For debian/orig-source.sh, which runs before the build: git to clone the
+# source at the pinned commit, ca-certificates for the TLS it does that over.
+ ca-certificates,
+ git,
+# THE COMPILER, and THIS IS THE ONE PLACE IT IS CHOSEN. It comes from
+# Ubuntu's own Rust backport staging PPA, not from the series, whose newest
+# rustc is 1.97 - too old for the siblings here, which declare rust-version
+# 1.98 and are held to it by cargo. .forgejo/build-check configures that
+# repository inside the build container keyed off this very package name, and
+# debian/rules and debian/orig-source.sh both read the version back out of
+# this line, so following a later rustc is a one-line change here. The
+# versioned package name is itself the version pin: the PPA carrying 1.99
+# changes nothing until this says so.
+ rustc-1.98,
+ cargo-1.98,
+# The audit wrapper, which drives that cargo and writes the crate list
+# into the binary. Without it the vulnerability scan reads nothing at all.
+ cargo-auditable,
+ pkg-config,
 Standards-Version: 4.7.0
 Homepage: https://github.com/atanunq/viu
 Rules-Requires-Root: no
@@ -14,15 +33,16 @@ Vcs-Browser: https://forgejo.bobbalisa.org/pillarsdotnet/viu-debian
 Package: viu
 Architecture: amd64 arm64
 Multi-Arch: foreign
-# ${misc:Depends} alone. The binary is statically linked, so it has no library
-# dependencies to declare, and naming one to fill the field would be false.
-# dpkg omits the field when the substitution is empty, which is correct and is
-# NOT the same as emitting an empty "Depends:" - that crashes
-# apt-xapian-index's relations plugin and aborts the index rebuild for the
-# whole system (Debian #1155492, Launchpad #2177236). Adding ${shlibs:Depends}
-# would cause exactly that, since dh_shlibdeps is disabled below.
+# ${shlibs:Depends} IS CORRECT NOW, where it would have been wrong before.
+# This was a repack of upstream's statically linked musl binary, which had no
+# library dependencies to declare; it is now built from source against the
+# series' glibc and does. dh_shlibdeps fills it in, so the field is never
+# empty - an empty "Depends:" crashes apt-xapian-index's relations plugin and
+# aborts the index rebuild for the whole system (Debian #1155492, Launchpad
+# #2177236).
 Depends:
  ${misc:Depends},
+ ${shlibs:Depends},
 Description: view images directly in the terminal
  viu prints images to a terminal, scaled to fit, so that looking at a picture
  over ssh or from a file manager's preview hook does not need a graphical
@@ -35,7 +55,10 @@ Description: view images directly in the terminal
  input, and place output at an absolute or cursor-relative offset, which is
  what makes it useful from inside other programs.
  .
- This package repackages the upstream release binary, which is built against
- musl and statically linked. Unlike a bare binary drop it also ships a manual
- page, generated at build time from the binary's own --help output so that it
- cannot drift from the version installed.
+ This package is built from upstream's source with a pinned Rust toolchain,
+ rather than repackaging the published binary, so that the vulnerability scan
+ has something to read: a prebuilt Rust binary carries no record of its
+ dependencies, and the build here writes that list into the binary with
+ cargo-auditable. It also ships a manual page, generated at build time from
+ the binary's own --help output so that it cannot drift from the version
+ installed.

@@ -1,3 +1,16 @@
+viu (1.6.1-2) unstable; urgency=medium
+
+  * Build from source with cargo-auditable instead of repacking
+    upstream's binary, so the vulnerability scan has a crate list to
+    read.
+  * Take the Rust toolchain from Ubuntu's rust-toolchain staging PPA
+    rather than fetching it from static.rust-lang.org, so every build
+    requisite is an apt package from a repository this estate already
+    references, and the binary links dynamically against the series'
+    own libraries.
+
+ -- Robert August Vincent II <pillarsdotnet@gmail.com>  Wed, 09 Dec 2026 10:32:46 -0500
+
 viu (1.6.1-1) unstable; urgency=medium
 
   * Independent packaging of the upstream musl release binary.

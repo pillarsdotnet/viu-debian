@@ -1,0 +1,8 @@
+# The commit that upstream's release tag names, which debian/orig-source.sh
+# clones and verifies. This is the pin for the source: upstream publishes no
+# checksum for it, and a sum recorded from our own first download would attest
+# to nothing upstream ever said, while a commit id is upstream's own name for
+# the tree. Raise it with the version in debian/changelog.
+#
+# v1.6.1
+5733be5f8b18c54495123725e7f13cc5ec23ee68

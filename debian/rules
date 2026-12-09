@@ -1,58 +1,97 @@
 #!/usr/bin/make -f
 #
-# A binary repack. viu is Rust, and building from source would mean vendoring
-# its whole crate graph; upstream publishes a statically linked musl binary per
-# target, so this packages that.
+# A SOURCE BUILD, not a repack, and the scan is the whole reason. A prebuilt
+# Rust binary records nothing about what went into it - Rust embeds no module
+# list the way Go does - so `trivy rootfs` over upstream's published binary
+# reads nothing and reports zero findings whatever is in it. Building here with
+# "cargo auditable" writes the crate list into a .dep-v0 section, which trivy
+# reads as a "rustbinary" target. Measured 2026-12-09: the same build scans as
+# "0 language-specific files" plain, and as its full crate set through
+# cargo auditable.
 #
-# UPSTREAM PUBLISHES NO CHECKSUMS, which is the one real difference from the
-# zellij package in this estate and it is worth being precise about. There is
-# no upstream .sha256sum file and no signature, so debian/upstream/checksums
-# holds sums OBSERVED when the release was first fetched, not an upstream
-# attestation. That still earns its place - it pins exactly what was packaged,
-# so a silently retagged release or a corrupted download fails the build
-# instead of shipping - but it cannot prove the bytes are the ones upstream
-# meant to publish, and nothing in this package can. Verifying it on first
-# fetch is the whole of the trust decision.
+# NOTHING IS DOWNLOADED AT BUILD TIME. debian/orig-source.sh fetches the
+# source and the crates beforehand and writes them as the orig tarball and one
+# component, which dpkg-source unpacks here as vendor/. The build runs with
+# CARGO_NET_OFFLINE set, so a missing crate fails instead of being fetched.
 #
-# NOTHING IS DOWNLOADED AT BUILD TIME. debian/orig-source.sh fetches and
-# verifies the binaries and assembles the orig tarball, once, beforehand. A
-# rules file that fetches from the network cannot build in an isolated chroot
-# and gives the build nothing to verify against.
+# THE COMPILER IS AN APT PACKAGE, from Ubuntu's own Rust backport staging PPA,
+# which roles/sources references on the fleet as well; .forgejo/build-check
+# configures that repository inside the build container when debian/control
+# asks for it. It is deliberately not the series' own rustc, which is 1.97 at
+# best in both releases and too old for the siblings here, and it is no longer
+# a tarball from static.rust-lang.org checked against a sum of our own
+# invention - that was a second, private supply chain for the one component
+# that compiles everything else.
 
 include /usr/share/dpkg/architecture.mk
 include /usr/share/dpkg/pkg-info.mk
 
-# Upstream names its assets by LLVM target triple, not by Debian architecture.
-UPSTREAM_BINARY_amd64 = viu-x86_64
-UPSTREAM_BINARY_arm64 = viu-aarch64
-UPSTREAM_BINARY = $(UPSTREAM_BINARY_$(DEB_HOST_ARCH))
+export CARGO_NET_OFFLINE = true
+export CARGO_HOME = $(CURDIR)/debian/cargo-home
+# WHICH RUST, read from debian/control rather than written here, so the
+# compiler is named in one place only: apt installs what Build-Depends asks
+# for, and this uses what apt installed. Ubuntu's versioned rust packages
+# install outside PATH, under /usr/lib/rust-<x.y>/bin, so the directory has to
+# be named rather than found. ":=" because this shells out - a recursive
+# variable would re-run grep at every reference.
+RUST_MM := $(shell grep -oE '\brustc-1\.[0-9]+' debian/control | head -1 | sed 's/^rustc-//')
+RUST_BIN = /usr/lib/rust-$(RUST_MM)/bin
+CARGO = $(RUST_BIN)/cargo
 
 %:
 	dh $@
 
 override_dh_auto_configure:
+	# Point cargo at the vendored crates. Written here rather than carried in
+	# the source package because the path is this build directory's, and
+	# because the file upstream ships (if it ever ships one) must not be
+	# silently overwritten in the source tree we publish.
+	mkdir -p .cargo
+	printf '%s\n' \
+	    '[source.crates-io]' \
+	    'replace-with = "vendored-sources"' \
+	    '' \
+	    '[source.vendored-sources]' \
+	    'directory = "vendor"' \
+	    > .cargo/config.toml
+	# Prove the toolchain and the audit wrapper are the ones intended, in the
+	# log, before a long compile rather than after it. The wrapper's version
+	# comes from dpkg rather than from running it: "cargo-auditable" refuses
+	# to be invoked directly ("should be invoked through Cargo") and exits
+	# non-zero, so asking it here fails the build.
+	# A readable failure if Build-Depends and the installed toolchain ever
+	# disagree: without this the next line dies with a bare "No such file or
+	# directory" and no hint that the version is what is wrong.
+	test -n '$(RUST_MM)' || { echo "debian/control names no rustc-<x.y>" >&2; exit 1; }
+	test -x $(CARGO) || { echo "rustc-$(RUST_MM) is not installed: no $(CARGO)" >&2; exit 1; }
+	$(RUST_BIN)/rustc --version
+	$(CARGO) --version
+	dpkg-query -W -f='cargo-auditable $${Version}\n' cargo-auditable
 
 override_dh_auto_build:
-	# Fail clearly on an architecture this packaging has no upstream binary
-	# for, rather than installing nothing and producing an empty package.
-	test -n "$(UPSTREAM_BINARY)" || \
-	    { echo "no upstream binary known for $(DEB_HOST_ARCH)" >&2; exit 1; }
-	# Verify before the binary is run or installed. See the note above on
-	# what this does and does not prove.
-	grep " $(UPSTREAM_BINARY)$$" debian/upstream/checksums | sha256sum --check --strict -
+	# --locked: refuse to build if Cargo.lock would have to change, which
+	# offline it could not anyway - this turns a silent resolution difference
+	# into a failure.
+	#
+	# "cargo auditable" is the distro's wrapper driving the pinned cargo: it
+	# puts the dependency list in the binary and is the only reason the scan
+	# downstream reads anything.
+	PATH="$(RUST_BIN):$$PATH" cargo auditable build --release --locked --offline
+	# A build that produced no audit section would scan as nothing and pass,
+	# which is the failure this package exists to stop. Check it rather than
+	# trust the wrapper ran.
+	readelf -S target/release/viu | grep -q '\.dep-v0' \
+	    || { echo "no .dep-v0 section: the audit data is missing, so the" >&2; \
+	         echo "vulnerability scan downstream would read nothing" >&2; exit 1; }
 	# STAGED UNDER ITS REAL NAME, which matters more than it looks. Both the
 	# binary's own usage line and help2man's .TH header come from the path
 	# they are given, so staging this as anything else puts that name in the
 	# manual page - "VIU.BIN(1)" in the header, where sed on the lowercase
-	# spelling does not reach it. Staging it as "viu" means there is nothing
-	# to correct afterwards.
+	# spelling does not reach it.
 	mkdir -p debian/staged
-	install -m 0755 "$(UPSTREAM_BINARY)" debian/staged/viu
+	install -m 0755 target/release/viu debian/staged/viu
 	# THE MANUAL PAGE IS GENERATED FROM THE BINARY, not written by hand, so
-	# it cannot describe options the shipped version does not have. The cost
-	# is that this step runs the binary, so it works on a native build and
-	# would need an emulator to cross-build - acceptable here, where every
-	# host is amd64 and the arm64 binary is packaged on arm64 or not at all.
+	# it cannot describe options the shipped version does not have.
 	help2man --no-info --section=1 \
 	    --name="view images directly in the terminal" \
 	    --version-string="$(DEB_VERSION_UPSTREAM)" \
@@ -63,23 +102,42 @@ override_dh_auto_install:
 	install -D -m 0644 debian/staged/viu.1 debian/viu/usr/share/man/man1/viu.1
 
 override_dh_auto_test:
-	# Prove the packaged binary actually runs on this architecture, which a
-	# checksum does not tell you. Skipped when the build is not native,
-	# since then it cannot be executed.
+	# Prove the binary built here actually runs, which a successful compile
+	# does not tell you. Skipped when the build is not native, since then it
+	# cannot be executed.
 	if [ "$(DEB_BUILD_ARCH)" = "$(DEB_HOST_ARCH)" ]; then \
 	    ./debian/staged/viu --version; \
 	fi
 
 override_dh_auto_clean:
-	rm -rf debian/staged
+	rm -rf debian/staged debian/cargo-home target .cargo
 
-# Statically linked: nothing dynamic to scan, and leaving this enabled would
-# leave ${shlibs:Depends} unresolved and emit an empty Depends field.
-override_dh_shlibdeps:
+# dh_strip IS LEFT ENABLED. It takes a release build's symbols out, and the
+# only thing given up is symbol names in a Rust panic backtrace.
+#
+# It does NOT remove the .dep-v0 section, which is not a debug section, so the
+# scan still reads the crate list off the stripped binary. Measured rather than
+# assumed, 2026-12-09: 4,720,904 bytes unstripped and 3,660,344 stripped -
+# 1,060,560 bytes, 22% - with the section present in both.
 
-# dh_strip IS LEFT ENABLED, unlike the zellij package in this estate, because
-# the two upstreams differ and it was worth measuring rather than assuming:
-# zellij's published binary is already stripped, viu's is "not stripped".
-# Stripping it takes 4,627,056 bytes to 3,887,936 - 739,120 bytes, 16% - and
-# the result still runs. The only thing given up is symbol names in a Rust
-# panic backtrace, which is a poor trade against that on every host.
+# dh_clean DELETES EVERY FILE WHOSE NAME CONTAINS ".orig", treating them as
+# patch backups, and "cargo vendor" writes a Cargo.toml.orig into every
+# vendored crate and lists it in that crate's .cargo-checksum.json. Letting
+# that happen breaks the build with
+#
+#   error: failed to calculate checksum of: vendor/clap/Cargo.toml.orig
+#
+# which is not hypothetical: dpkg-buildpackage runs the clean target before
+# the build, so it bit this package on the first gated run. -X excludes by
+# substring, so this keeps the vendored files and still cleans everything
+# else.
+override_dh_clean:
+	dh_clean -XCargo.toml.orig
+
+# NO AUTOMATIC DEBUG PACKAGE. dh_strip would build one, and for a Rust release
+# build it is empty: cargo's release profile carries no debug info, so lintian
+# reported "debug-file-with-no-debug-symbols" on the first gated build and the
+# .ddeb held nothing worth shipping. Stripping still happens; only the useless
+# package is suppressed.
+override_dh_strip:
+	dh_strip --no-automatic-dbgsym

@@ -3,32 +3,69 @@
 Independent Debian packaging for [`viu`](https://github.com/atanunq/viu), a
 terminal image viewer.
 
-It repackages the statically linked `musl` binary upstream publishes, which avoids
-bundling the whole Rust crate graph, and it:
+It is **built from upstream's source with a packaged Rust toolchain**, and it:
 
+- builds through **`cargo auditable`**, which writes the crate list into the
+  binary so the vulnerability scan has something to read — see below, this is
+  why it stopped repacking upstream's binary;
 - ships a **manual page generated from the binary's own `--help`**, so it cannot
   describe options the installed version does not have — upstream ships no man
   page, and a hand-written one would drift;
-- **strips the binary**, which upstream does not: 4,627,056 → 3,887,936 bytes;
-- **downloads nothing during the build** — `debian/orig-source.sh` fetches and
-  verifies beforehand, so the build works in an isolated `chroot`;
-- declares **no library dependencies**, correctly, because there are none.
+- **strips the binary**, which leaves the audit section intact because that is
+  not a debug section — 4,720,904 → 3,660,344 bytes, measured;
+- **downloads nothing during the build** — `debian/orig-source.sh` fetches the
+  source and the crates beforehand and the compiler arrives as an `apt`
+  package, so the build works in an isolated `chroot` with `CARGO_NET_OFFLINE`
+  set.
 
 No patches are applied; upstream needs none for this purpose.
 
-## On the checksums, which are weaker here than they look
+## Why it builds from source
 
-**Upstream publishes no checksums and no signatures** — no `.sha256sum` asset,
-nothing to verify against. So `debian/upstream/checksums` holds sums _observed
-when the release was first fetched_, which is not an upstream attestation.
+A prebuilt Rust binary records nothing about what went into it. Unlike Go,
+Rust embeds no module list, so `trivy rootfs` over upstream's published binary
+reports `0 language-specific files` and the zero-findings rule passes without
+having read anything at all.
 
-That still earns its place: it pins exactly what was packaged, so a release
-silently tagged again or a corrupted download fails the build rather than shipping.
-It cannot tell you the bytes were the ones upstream meant to publish. The
-first fetch is the whole of the trust decision.
+Measured here on 2026-12-09: the same source built plain scans as nothing,
+and built through `cargo auditable` scans as a `rustbinary` target with its
+full crate set. `debian/rules` fails the build if the `.dep-v0` section is
+missing, because a binary without it would sail through the gate.
 
-Contrast the `zellij-debian` package in this estate, where upstream does
-publish a sum and the build verifies against it.
+The compiler is an `apt` package, from Ubuntu's own Rust backport staging PPA
+— the one their `rustc` maintainer documentation names — which `roles/sources`
+references on the fleet as well. It is not the series' own `rustc`: `resolute`
+and `stonking` carry 1.97 at newest, while the sibling Rust packages here
+declare `rust-version` 1.98 and `cargo` holds them to it.
+
+Taking it from a repository the estate already trusts is the point. The
+alternative, and what this did until 2026-12-09, was fetching a toolchain
+tarball from `static.rust-lang.org` and checking it against a sum committed
+here — a second, private supply chain for the one component that compiles
+everything else. Which compiler is used is now declared in one place,
+`debian/control`, and `debian/rules` and `debian/orig-source.sh` both read it
+back from there.
+
+The cost is that this ships a binary built against the series' `glibc` rather
+than upstream's static `musl` one, so the package now declares library
+dependencies where it correctly declared none before.
+
+## How the source is pinned
+
+`debian/upstream/source-commit` holds the commit that upstream's release tag
+names, and `debian/orig-source.sh` clones that tag and refuses to go on unless
+`HEAD` matches. A moved tag fails the build rather than being packaged.
+
+This is deliberately not a checksum of a download. Upstream publishes no sum
+for its source, so one recorded here would be whatever our own first fetch
+happened to produce — enough to catch a corrupted mirror, but attesting to
+nothing upstream ever said. A commit id is upstream's own name for the tree.
+
+The crates need no sums recorded at all: `Cargo.lock` carries one per crate,
+`cargo vendor --locked` refuses anything the lock does not name, and `cargo`
+re-checks each vendored crate's `.cargo-checksum.json` on every build. The
+toolchain needs no sums here either: `apt` verified the repository's signature,
+against a key fetched by fingerprint, before it installed a byte.
 
 ## Building
 
