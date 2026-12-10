@@ -1,3 +1,13 @@
+viu (1.6.1-3) unstable; urgency=medium
+
+  * Correct debian/copyright, which still described this package as a
+    repack of a prebuilt binary. It has been built from upstream's source
+    since 1.6.1-2, and the file ships as
+    /usr/share/doc/viu/copyright, so the statement was published
+    rather than merely stale in the tree. No change to the build.
+
+ -- Robert August Vincent II <pillarsdotnet@gmail.com>  Wed, 09 Dec 2026 22:47:55 -0500
+
 viu (1.6.1-2) unstable; urgency=medium
 
   * Build from source with cargo-auditable instead of repacking

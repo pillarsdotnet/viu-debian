@@ -3,9 +3,21 @@ Upstream-Name: viu
 Upstream-Contact: https://github.com/atanunq/viu/issues
 Source: https://github.com/atanunq/viu
 Comment:
- This package repackages a prebuilt binary published by upstream rather than
- compiling from source, so the files below describe the binary's licence as
- stated by upstream rather than a build from the source tree.
+ This package is built from upstream's source at the commit its release tag
+ names, so the terms below are taken from that tree rather than from a
+ published artifact. Through 1.6.1-1 it repacked a prebuilt binary, and this
+ paragraph said so.
+ .
+ A Rust binary links its dependencies statically whether or not the C library
+ is dynamic, so the binary carries code from the 162 crates Cargo.lock names,
+ all of which are present in this source package under vendor/ with their own
+ licence files. Upstream does not publish a combined licence listing for the
+ release artifact and this packaging does not attempt to compose one; the
+ terms below are the project's own.
+ .
+ What the build records, which the repack could not, is WHICH crates those
+ are: the binary carries a .dep-v0 section written by cargo-auditable, so the
+ crate list travels with the package and a vulnerability scan can read it.
 
 Files: *
 Copyright: 2019 Atanas Yankov
