@@ -1,6 +1,11 @@
 Source: viu
 Section: graphics
-Priority: optional
+# NO Priority FIELD, because policy 4.7.3 stopped recommending one that only
+# repeats the default: with the field omitted the source priority is
+# "optional" and the binary packages inherit it. Measured, not assumed - dpkg
+# has supplied that default since 1.22.13 and every series this builds on
+# carries 1.23.7, so dpkg-gencontrol writes "Priority: optional" into
+# DEBIAN/control with the field gone exactly as it did with the field there.
 Maintainer: Robert August Vincent II <pillarsdotnet@gmail.com>
 Build-Depends:
  debhelper-compat (= 13),
@@ -24,7 +29,7 @@ Build-Depends:
 # into the binary. Without it the vulnerability scan reads nothing at all.
  cargo-auditable,
  pkg-config,
-Standards-Version: 4.7.0
+Standards-Version: 4.7.4
 Homepage: https://github.com/atanunq/viu
 Rules-Requires-Root: no
 Vcs-Git: ssh://forgejo@forgejo.bobbalisa.org:65432/pillarsdotnet/viu-debian.git
