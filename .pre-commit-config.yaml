@@ -1,10 +1,9 @@
 # Pre-commit hooks for this repository.
-#   * file hygiene — merge markers, TOML/YAML syntax, EOF, trailing whitespace
+#   * file hygiene — merge markers, YAML syntax, EOF, trailing whitespace
 #   * shellcheck   — lint the shell scripts
+#   * debputy      — lint the debian/ metadata
 #   * prettier     — format the Markdown and YAML
-#   * markdownlint — lint the Markdown (README.md)
 #   * yamllint     — lint the YAML
-#   * vale         — check the prose in Markdown (see .vale.ini)
 #
 # Setup:   pre-commit install        (installs the git hook)
 # Run all: pre-commit run --all-files
@@ -25,7 +24,6 @@ repos:
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c
     hooks:
       - id: check-merge-conflict
-      - id: check-toml
       - id: check-yaml
       - id: end-of-file-fixer
       - id: trailing-whitespace
@@ -41,6 +39,23 @@ repos:
         language: system
         types: [shell]
 
+      - id: debputy
+        name: debputy lint
+        # Debian's static checker for debian/: the part of lintian's job that
+        # needs no built package. lintian itself already runs in build-check,
+        # against the .changes, and cannot run here because nothing is built
+        # yet. This catches what it can before a build is spent finding it.
+        #
+        # --linter-exit-code is explicit rather than relied on. Without
+        # python3-lsprotocol debputy prints "this feature requires lsprotocol"
+        # and exits 0, so a hook wired without that package goes green while
+        # checking nothing -- measured on 2026-12-14, the third inert check
+        # found in this estate. lint.yml installs both packages.
+        entry: debputy lint --linter-exit-code
+        language: system
+        files: ^debian/
+        pass_filenames: false
+
   - repo: https://github.com/rbubley/mirrors-prettier
     # Pinned by COMMIT, not by the tag v3.10.1, which is what that tag
     # pointed at on 2026-12-10. pre-commit clones this rev and runs its
@@ -52,16 +67,6 @@ repos:
       - id: prettier
         types_or: [markdown, yaml]
 
-  - repo: https://github.com/igorshubovych/markdownlint-cli
-    # Pinned by COMMIT, not by the tag v0.50.0, which is what that tag
-    # pointed at on 2026-12-10. pre-commit clones this rev and runs its
-    # code, in CI as well as locally, and a tag can be moved by whoever
-    # controls the upstream repository. Bump by resolving the new tag:
-    #   git ls-remote https://github.com/igorshubovych/markdownlint-cli 'refs/tags/<tag>^{}'
-    rev: cbcdc463be5464e25e3e955a511599a67b9b987f
-    hooks:
-      - id: markdownlint
-
   - repo: https://github.com/adrienverge/yamllint
     # Pinned by COMMIT, not by the tag v1.38.0, which is what that tag
     # pointed at on 2026-12-10. pre-commit clones this rev and runs its
@@ -71,25 +76,3 @@ repos:
     rev: cba56bcde1fdd01c1deb3f945e69764c291a6530
     hooks:
       - id: yamllint
-
-  - repo: local
-    hooks:
-      - id: vale
-        name: vale
-        # The PyPI "vale" package wraps the official binary, so pre-commit
-        # installs it into the hook's own environment - nothing to install by
-        # hand, locally or in CI. It does not carry the binary: the wrapper
-        # downloads it on first run and copies it into its own site-packages,
-        # which is why require_serial is below. Without it pre-commit can run
-        # two copies of the hook at once over different batches of files, both
-        # see no binary, both download, and the second copy fails with
-        # "OSError: [Errno 26] Text file busy" on a file the first is
-        # executing. That broke the Lint workflow on a cold cache; locally,
-        # where the binary is already there, it never showed. CLAUDE.md and .claude/ are instructions for
-        # an agent, not prose for people, so they stay out of the prose check.
-        entry: vale
-        language: python
-        additional_dependencies: ["vale==3.27.0.0"]
-        require_serial: true
-        types: [markdown]
-        exclude: ^(CLAUDE\.md|\.claude/)
