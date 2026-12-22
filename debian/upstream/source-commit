@@ -4,5 +4,5 @@
 # to nothing upstream ever said, while a commit id is upstream's own name for
 # the tree. Raise it with the version in debian/changelog.
 #
-# v1.6.1
-5733be5f8b18c54495123725e7f13cc5ec23ee68
+# v1.8.0
+c88a5bad7582c1d23056d4b5163a08e206179a43
