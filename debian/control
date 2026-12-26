@@ -32,8 +32,8 @@ Build-Depends:
 Standards-Version: 4.7.4
 Homepage: https://github.com/atanunq/viu
 Rules-Requires-Root: no
-Vcs-Git: https://forgejo.bobbalisa.org/pillarsdotnet/viu-debian.git
-Vcs-Browser: https://forgejo.bobbalisa.org/pillarsdotnet/viu-debian
+Vcs-Git: https://github.com/pillarsdotnet/viu-debian.git
+Vcs-Browser: https://github.com/pillarsdotnet/viu-debian
 
 Package: viu
 Architecture: amd64 arm64
